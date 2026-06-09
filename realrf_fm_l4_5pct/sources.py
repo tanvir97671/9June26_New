@@ -35,9 +35,13 @@ MEASURED_SOURCES: dict[str, SourceSpec] = {
         measured=True,
         task="modulation",
         notes="RFSoC-transmitted and recorded I/Q samples for eight modulation classes; provider notes hardware capture and controlled channel impairments.",
+        download_urls=(
+            "https://huggingface.co/datasets/amaclellan/DeepRFSoC/resolve/main/deeprfsoc.pkl",
+        ),
         discovery_urls=(
             "https://pureportal.strath.ac.uk/en/datasets/deeprfsoc-dataset-for-modulation-classification/",
             "https://github.com/axdy/rfsoc_quant_amc",
+            "https://huggingface.co/datasets/amaclellan/DeepRFSoC",
         ),
     ),
     "caez": SourceSpec(

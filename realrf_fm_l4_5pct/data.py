@@ -17,20 +17,27 @@ class LabelEncoder:
         return self.to_index[label]
 
 
-def build_datasets(manifest_path: str | Path, signal_length: int, split: str | None = None):
+def build_datasets(manifest_path: str | Path, signal_length: int, split: str | None = None, normalization: str = "none"):
     records = read_manifest(manifest_path)
     if split:
         records = [record for record in records if record.split == split]
-    return RFManifestDataset(records, signal_length)
+    return RFManifestDataset(records, signal_length, normalization=normalization)
 
 
 class RFManifestDataset:
-    def __init__(self, records: list[SampleRecord], signal_length: int, label_encoder: LabelEncoder | None = None):
+    def __init__(
+        self,
+        records: list[SampleRecord],
+        signal_length: int,
+        label_encoder: LabelEncoder | None = None,
+        normalization: str = "none",
+    ):
         if not records:
             raise ValueError("No records available for dataset")
         self.records = records
         self.signal_length = signal_length
         self.label_encoder = label_encoder or LabelEncoder([record.label for record in records])
+        self.normalization = normalization
 
     def __len__(self) -> int:
         return len(self.records)
@@ -39,7 +46,7 @@ class RFManifestDataset:
         import torch
 
         record = self.records[idx]
-        iq = load_iq(record, self.signal_length)
+        iq = load_iq(record, self.signal_length, normalization=self.normalization)
         label_index = self.label_encoder.encode(record.label)
         return {
             "iq": torch.as_tensor(iq, dtype=torch.float32),
@@ -62,7 +69,7 @@ def collate_batch(batch: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def load_iq(record: SampleRecord, signal_length: int):
+def load_iq(record: SampleRecord, signal_length: int, normalization: str = "none"):
     import numpy as np
 
     path = Path(record.path)
@@ -95,9 +102,28 @@ def load_iq(record: SampleRecord, signal_length: int):
         iq = chunk.reshape(2, -1)
     elif fmt == "csv_iq":
         iq = _load_csv_iq(path, record.offset, signal_length)
+    elif fmt == "csv_complex_matrix":
+        iq = _load_csv_complex_matrix(path, record.offset, signal_length)
     else:
         raise ValueError(f"Unsupported manifest format {record.format!r}")
-    return normalize_iq_shape(iq, signal_length)
+    return normalize_iq(iq, signal_length, normalization=normalization)
+
+
+def normalize_iq(iq, signal_length: int, normalization: str = "none"):
+    arr = normalize_iq_shape(iq, signal_length)
+    policy = str(normalization or "none").lower().replace("-", "_")
+    if policy in {"", "none", "false", "off", "0"}:
+        return arr
+    if policy == "per_sample_rms":
+        return _normalize_per_sample_rms(arr)
+    if policy == "per_channel_zscore":
+        return _normalize_per_channel_zscore(arr)
+    if policy == "per_sample_minmax":
+        return _normalize_per_sample_minmax(arr)
+    raise ValueError(
+        f"Unsupported IQ normalization {normalization!r}; "
+        "expected one of: none, per_sample_rms, per_channel_zscore, per_sample_minmax"
+    )
 
 
 def _label_from_array(data, record: SampleRecord):
@@ -182,10 +208,22 @@ def _load_csv_iq(path: Path, offset: int, signal_length: int):
     return iq[:, start:start + signal_length]
 
 
+def _load_csv_complex_matrix(path: Path, offset: int, signal_length: int):
+    import numpy as np
+
+    data = np.genfromtxt(path, delimiter=",", dtype=np.complex64, skip_header=1)
+    values = np.asarray(data, dtype=np.complex64).reshape(-1)
+    start = offset * signal_length
+    chunk = values[start:start + signal_length]
+    if chunk.size < signal_length:
+        chunk = np.pad(chunk, (0, signal_length - chunk.size))
+    return np.stack([chunk.real, chunk.imag], axis=0)
+
+
 def normalize_iq_shape(iq, signal_length: int):
     import numpy as np
 
-    arr = np.asarray(iq)
+    arr = np.array(iq, copy=True)
     arr = np.squeeze(arr)
     if np.iscomplexobj(arr):
         arr = np.stack([arr.real, arr.imag], axis=0)
@@ -206,3 +244,31 @@ def normalize_iq_shape(iq, signal_length: int):
     else:
         arr = arr[:, :signal_length]
     return arr.astype("float32", copy=False)
+
+
+def _normalize_per_sample_rms(arr):
+    import numpy as np
+
+    power = np.mean(np.sum(np.square(arr, dtype=np.float32), axis=0), dtype=np.float32)
+    scale = float(np.sqrt(max(power, 0.0)))
+    if scale <= 1e-12:
+        return arr
+    return (arr / scale).astype("float32", copy=False)
+
+
+def _normalize_per_channel_zscore(arr):
+    import numpy as np
+
+    mean = arr.mean(axis=1, keepdims=True)
+    std = arr.std(axis=1, keepdims=True)
+    std = np.where(std <= 1e-12, 1.0, std)
+    return ((arr - mean) / std).astype("float32", copy=False)
+
+
+def _normalize_per_sample_minmax(arr):
+    import numpy as np
+
+    lower = arr.min(axis=1, keepdims=True)
+    upper = arr.max(axis=1, keepdims=True)
+    span = np.where((upper - lower) <= 1e-12, 1.0, upper - lower)
+    return (((arr - lower) / span) * 2.0 - 1.0).astype("float32", copy=False)

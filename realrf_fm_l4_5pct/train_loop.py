@@ -70,9 +70,10 @@ def run_training(config: dict) -> Path:
 
     label_classes = sorted(set(record.label for record in records))
     label_encoder = LabelEncoder(label_classes)
-    train_ds = RFManifestDataset(train_records, signal_length, label_encoder=label_encoder)
-    val_ds = RFManifestDataset(val_records, signal_length, label_encoder=label_encoder)
-    test_ds = RFManifestDataset(test_records or val_records, signal_length, label_encoder=label_encoder)
+    normalization = str(config["data"].get("normalization", "none"))
+    train_ds = RFManifestDataset(train_records, signal_length, label_encoder=label_encoder, normalization=normalization)
+    val_ds = RFManifestDataset(val_records, signal_length, label_encoder=label_encoder, normalization=normalization)
+    test_ds = RFManifestDataset(test_records or val_records, signal_length, label_encoder=label_encoder, normalization=normalization)
     model_factory = lambda: _build_backbone(config, signal_length)
     if config["training"].get("auto_batch_size", False):
         sample_iq = train_ds[0]["iq"].unsqueeze(0)

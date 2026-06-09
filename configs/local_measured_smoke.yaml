@@ -1,0 +1,56 @@
+seed: 2026
+run_name: realrf_fm_l4_5pct_local_measured_smoke
+
+data:
+  manifest_path: data/manifests/caez_10pct_local_smoke.csv
+  signal_length: 128
+  normalization: per_sample_rms
+  num_workers: 0
+  pin_memory: false
+  persistent_workers: false
+  prefetch_factor: 2
+  strict_measured_only: true
+  require_splits: [train, val, test]
+  leakage_fields: [device, session, day, location]
+
+model:
+  embed_dim: 32
+  raw_patch_size: 8
+  depth: 1
+  num_heads: 4
+  dropout: 0.0
+  mask_ratio: 0.25
+  spec_n_fft: 32
+  spec_hop_length: 16
+  spec_patch: [8, 4]
+  projection_dim: 16
+  denoise_std: 0.0
+  contrastive_weight: 0.2
+  next_window_prediction: true
+  next_window_weight: 0.1
+
+training:
+  task: pretrain
+  batch_size: 2
+  epochs: 1
+  max_steps: 2
+  lr: 0.0003
+  weight_decay: 0.01
+  gradient_clip_val: 1.0
+  precision: 32-true
+  fabric: "off"
+  compile: false
+  auto_batch_size: false
+  target_vram_utilization: 0.85
+  max_batch_size: 8
+  desired_effective_batch_size: 2
+  accumulate_grad_batches: 1
+  pretrained_checkpoint: null
+  freeze_backbone: false
+  log_every_n_steps: 1
+  save_every_n_epochs: 1
+
+metrics:
+  output_dir: runs/measured_smoke
+  tensorboard: false
+  wandb: auto

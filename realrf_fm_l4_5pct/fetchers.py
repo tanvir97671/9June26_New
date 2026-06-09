@@ -28,6 +28,7 @@ DATA_FILE_SUFFIXES = (
     ".h5",
     ".hdf5",
     ".mat",
+    ".pkl",
     ".csv",
     ".bin",
     ".dat",
@@ -235,4 +236,4 @@ def _normalize_url(page_url: str, href: str) -> str:
 
 def _same_or_known_repository(url: str) -> bool:
     host = urllib.parse.urlparse(url).netloc.lower()
-    return any(token in host for token in ("aerpaw.org", "datadryad.org", "zenodo.org", "figshare.com", "data.mendeley.com"))
+    return any(token in host for token in ("aerpaw.org", "datadryad.org", "zenodo.org", "figshare.com", "data.mendeley.com", "huggingface.co"))

@@ -259,6 +259,30 @@ def _records_csv(
     signal_length: int,
     file_hash: str,
 ) -> list[SampleRecord]:
+    if _is_complex_csv_matrix(file_path):
+        rows, columns = _csv_shape(file_path)
+        total_complex = rows * columns
+        n_samples = max(1, total_complex // signal_length) if total_complex else 0
+        label, metadata = _caez_frame_metadata(file_path, label)
+        return [
+            _record(
+                file_path,
+                source_name,
+                source_url,
+                license_name,
+                task,
+                label,
+                split,
+                "csv_complex_matrix",
+                "",
+                "",
+                offset,
+                signal_length,
+                file_hash,
+                metadata,
+            )
+            for offset in range(n_samples)
+        ]
     rows = max(0, sum(1 for _ in file_path.open("r", encoding="utf-8", errors="ignore")) - 1)
     n_samples = max(1, rows // signal_length) if rows else 1
     return [
@@ -329,17 +353,71 @@ def _sample_count(array, signal_length: int) -> int:
 
 def _looks_like_signal_file(path: Path) -> bool:
     lowered = path.name.lower()
-    excluded_markers = ("gps_data", "measurement_rss", "rss_data", "locations", "readme")
+    excluded_markers = ("gps_data", "measurement_rss", "rss_data", "locations", "positions", "readme")
     return not any(marker in lowered for marker in excluded_markers)
+
+
+def _is_complex_csv_matrix(path: Path) -> bool:
+    if path.suffix.lower() != ".csv":
+        return False
+    lowered = path.name.lower()
+    if "_csi" in lowered or "csi_" in lowered:
+        return True
+    try:
+        with path.open("r", encoding="utf-8", errors="ignore") as handle:
+            handle.readline()
+            second = handle.readline()
+        return "j)" in second or "j," in second
+    except OSError:
+        return False
+
+
+def _csv_shape(path: Path) -> tuple[int, int]:
+    rows = 0
+    columns = 0
+    with path.open("r", encoding="utf-8", errors="ignore") as handle:
+        header = handle.readline().strip()
+        if header:
+            columns = len([part for part in header.split(",") if part != ""])
+        for line in handle:
+            if line.strip():
+                rows += 1
+                if not columns:
+                    columns = len(line.split(","))
+    return rows, columns
+
+
+def _caez_frame_metadata(path: Path, fallback_label: str) -> tuple[str, dict]:
+    metadata_path = path.with_name(path.name.replace("_csi.csv", "_metadata.json"))
+    if not metadata_path.exists():
+        return fallback_label, {}
+    try:
+        payload = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return fallback_label, {}
+    mcs = payload.get("MCS") if isinstance(payload.get("MCS"), dict) else {}
+    label = str(mcs.get("modulation") or fallback_label)
+    metadata = {
+        "frame_metadata": str(metadata_path.resolve()),
+        "mcs_modulation": label,
+        "mcs_coding_rate": str(mcs.get("coding_rate", "")),
+        "timestamp": str(payload.get("timestamp", "")),
+        "usrp": str(payload.get("USRP", "")),
+    }
+    if isinstance(payload.get("SNR"), dict):
+        metadata["snr_json"] = json.dumps(payload["SNR"], sort_keys=True)
+    if isinstance(payload.get("CFO"), dict):
+        metadata["cfo_json"] = json.dumps(payload["CFO"], sort_keys=True)
+    return label, metadata
 
 
 def _metadata_from_path(path: Path) -> dict[str, str]:
     text_parts = [part.lower() for part in path.parts]
     metadata: dict[str, str] = {}
     for part in text_parts:
-        if part.startswith(("lw", "node", "rx", "receiver", "device", "ue")):
+        if part.startswith(("lw", "node", "rx", "receiver", "device", "ue")) or re.fullmatch(r"ap\d+", part):
             metadata.setdefault("device", part)
-        if "session" in part or "run" in part or "trial" in part:
+        if "session" in part or "run" in part or "trial" in part or re.fullmatch(r"take\d+", part):
             metadata.setdefault("session", part)
         if "indoor" in part or "outdoor" in part or "courtyard" in part or "lab" in part:
             metadata.setdefault("location", part)

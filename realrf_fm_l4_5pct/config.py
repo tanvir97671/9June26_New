@@ -12,6 +12,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "data": {
         "manifest_path": "data/manifests/realrf_5pct.csv",
         "signal_length": 1024,
+        "normalization": "per_sample_rms",
         "num_workers": 0,
         "pin_memory": True,
         "persistent_workers": False,

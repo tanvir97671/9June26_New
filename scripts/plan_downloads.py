@@ -39,7 +39,7 @@ def main() -> None:
         selected_indices: list[str] = []
         for idx, url in enumerate(links):
             meta = probe_url(url, timeout=args.timeout)
-            include_in_script, skip_reason = _script_inclusion(meta, args.max_file_gb, args.include_probe_errors)
+            include_in_script, skip_reason = _script_inclusion(meta, url, args.max_file_gb, args.include_probe_errors)
             row = {
                 "source": source,
                 "report": str(report_path),
@@ -131,9 +131,12 @@ def _write_script(path: str | Path, commands: list[str]) -> None:
     output.write_text("\n".join(commands) + "\n", encoding="utf-8")
 
 
-def _script_inclusion(meta: dict, max_file_gb: float, include_probe_errors: bool) -> tuple[bool, str]:
+def _script_inclusion(meta: dict, url: str, max_file_gb: float, include_probe_errors: bool) -> tuple[bool, str]:
     if meta["error"] and not include_probe_errors:
         return False, "probe_error"
+    non_sample_reason = _non_sample_artifact_reason(meta, url)
+    if non_sample_reason:
+        return False, non_sample_reason
     content_type = str(meta.get("content_type") or "").lower()
     if "text/html" in content_type:
         return False, "html_page_not_dataset_file"
@@ -141,6 +144,21 @@ def _script_inclusion(meta: dict, max_file_gb: float, include_probe_errors: bool
     if max_file_gb and isinstance(size_gb, float) and size_gb > max_file_gb:
         return False, f"larger_than_{max_file_gb:g}_gb"
     return True, ""
+
+
+def _non_sample_artifact_reason(meta: dict, url: str) -> str:
+    descriptor = f"{meta.get('filename', '')} {url}".lower()
+    markers = (
+        "supplementary-materials",
+        "supplementary_materials",
+        "bill-of-materials",
+        "bill_of_materials",
+        "schematic",
+        "manufacturing",
+    )
+    if any(marker in descriptor for marker in markers):
+        return "supplementary_not_measured_samples"
+    return ""
 
 
 def _posix_path(path: Path) -> str:

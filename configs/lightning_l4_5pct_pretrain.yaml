@@ -4,6 +4,7 @@ run_name: realrf_fm_l4_5pct_pretrain
 data:
   manifest_path: data/manifests/realrf_5pct.csv
   signal_length: 1024
+  normalization: per_sample_rms
   num_workers: 6
   pin_memory: true
   persistent_workers: true

@@ -64,6 +64,8 @@ def _dependency_report() -> dict:
 def _config_report(errors: list[str]) -> dict:
     paths = [
         "configs/local_smoke.yaml",
+        "configs/local_measured_smoke.yaml",
+        "configs/local_deeprfsoc_10pct.yaml",
         "configs/lightning_l4_5pct_pretrain.yaml",
         "configs/lightning_l4_5pct_classification.yaml",
     ]
@@ -75,6 +77,7 @@ def _config_report(errors: list[str]) -> dict:
                 "task": cfg["training"]["task"],
                 "batch_size": cfg["training"]["batch_size"],
                 "precision": cfg["training"]["precision"],
+                "normalization": cfg["data"].get("normalization", "none"),
                 "require_splits": cfg["data"].get("require_splits", []),
             }
         except Exception as exc:

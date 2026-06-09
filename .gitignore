@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+
+data/realrf_fm_l4_5pct/raw/
+data/realrf_fm_l4_5pct/processed/
+data/manifests/
+
+runs/*
+!runs/local_smoke_check.json
