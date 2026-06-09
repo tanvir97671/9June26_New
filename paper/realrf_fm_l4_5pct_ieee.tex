@@ -1,0 +1,82 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+
+\title{RealRF-FM L4 5pct: Measured-Only Dual-View Foundation Modeling for RF Signal Representation Learning}
+
+\author{\IEEEauthorblockN{Anonymous Author(s)}
+\IEEEauthorblockA{Anonymous Institution\\
+Email: anonymous@example.com}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present RealRF-FM L4 5pct, a reproducible measured-data-only RF representation learning pipeline for communication and RF signal classification. The method combines masked denoising reconstruction in raw IQ, masked reconstruction in a spectrogram view, cross-view contrastive learning, and optional next-window prediction. Experiments are designed around deterministic 5\% subsets of public measured RF datasets, with manifest-level hashes, license/source tracking, split provenance, and leakage controls. The current 5\% protocol is a pilot-scale evaluation intended to establish reproducibility and feasibility on a single NVIDIA L4 GPU before full-scale experiments.
+\end{abstract}
+
+\begin{IEEEkeywords}
+radio frequency machine learning, self-supervised learning, measured datasets, masked autoencoders, contrastive learning, modulation classification
+\end{IEEEkeywords}
+
+\section{Introduction}
+Foundation-style RF representation learning is increasingly explored for spectrum management, modulation recognition, and wireless channel understanding. However, many reported pipelines rely on synthetic, generated, or ray-traced data. This work focuses on a measured-only protocol and a reproducible small-budget setting suitable for independent reruns.
+
+\section{Related Work}
+RealRF-FM is motivated by temporal-spectral denoising pretraining in TS-DDAE, masked reconstruction and next-slot prediction in SpectrumFM, and contrastive masked autoencoding in ContraWiMAE~\cite{liu2026tsddae,zhou2025spectrumfm,guler2025contrawimae}. RF-MatID is considered only for optional transfer/OOD evaluation because its task differs from communication-signal classification~\cite{chen2026rfmatid}.
+
+\section{Measured Dataset Protocol}
+Main experiments use deterministic 5\% manifests from public measured datasets: MIGOU-MOD~\cite{migoumod}, DeepRFSoC~\cite{deeprfsoc}, CAEZ~\cite{caez}, and AERPAW~\cite{aerpaw}. RadioML/RML, DeepMIMO, ray-traced, generated, and simulation-only datasets are excluded from main results. Original splits are preserved when available; otherwise deterministic stratified splits are created while keeping available device/session/day/location groups in a single split.
+
+\section{Method}
+Given an IQ window $x \in \mathbb{R}^{2 \times T}$, RealRF-FM forms non-overlapping raw IQ patches and log-magnitude STFT patches. Each view is randomly masked and encoded by a compact Transformer encoder. The pretraining objective is
+\begin{equation}
+\mathcal{L} = \mathcal{L}_{IQ} + \mathcal{L}_{STFT} + \lambda_c \mathcal{L}_{NCE} + \lambda_n \mathcal{L}_{next},
+\end{equation}
+where $\mathcal{L}_{IQ}$ and $\mathcal{L}_{STFT}$ are masked reconstruction losses, $\mathcal{L}_{NCE}$ aligns raw and spectral embeddings, and $\mathcal{L}_{next}$ is an optional next-patch prediction loss.
+
+\section{Implementation}
+The implementation uses PyTorch 2.x and Lightning Fabric when available. The L4 configuration enables TF32, mixed precision with BF16 fallback to FP16, fused AdamW when available, automatic batch-size probing toward 85--90\% VRAM utilization, pinned memory, persistent workers, non-blocking transfers, gradient accumulation, and local CSV/JSON/TensorBoard logging.
+
+\section{Experiments}
+\subsection{Pilot Dataset Summary}
+Table~\ref{tab:datasets} should be filled from \texttt{runs/paper\_tables/dataset\_by\_source.csv}.
+
+\begin{table}[t]
+\centering
+\caption{Measured 5\% pilot dataset protocol.}
+\label{tab:datasets}
+\begin{tabular}{lrrrr}
+\toprule
+Source & Labels & Train & Val & Test \\
+\midrule
+MIGOU-MOD & TBD & TBD & TBD & TBD \\
+DeepRFSoC & TBD & TBD & TBD & TBD \\
+CAEZ & TBD & TBD & TBD & TBD \\
+AERPAW & TBD & TBD & TBD & TBD \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrics}
+Report accuracy, macro-F1, per-class F1, confusion matrices, raw reconstruction loss, spectrogram reconstruction loss, contrastive loss, next-window loss, throughput, and peak VRAM.
+
+\subsection{Ablations}
+Planned ablations include IQ-only, spectrogram-only, no-contrastive, contrastive, and full next-window variants.
+
+\section{Results}
+Results are intentionally left blank until the L4 runs export \texttt{metrics.csv}, \texttt{summary.json}, \texttt{classification\_report.json}, and \texttt{gpu\_profile.json}.
+
+\section{Limitations}
+The 5\% subset is pilot-scale and should not be described as full-scale state of the art. DeepRFSoC includes controlled impairment generation before hardware recording and should be discussed separately. CAEZ is CSI rather than raw two-channel IQ. Split leakage controls depend on available metadata.
+
+\section{Conclusion}
+RealRF-FM L4 5pct provides a reproducible measured-only foundation-model pipeline for RF representation learning under a modest GPU budget, preparing the ground for full-scale measured RF experiments.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
